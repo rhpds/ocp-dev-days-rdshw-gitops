@@ -1,0 +1,41 @@
+{{- if eq .Values.subscription.installPlanApproval "Manual" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rhacs-installplan-approver
+  namespace: {{ include "rhacs-operator.namespace" . }}
+  annotations:
+    {{- include "rhacs-operator.argocd-syncwave" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rhacs-installplan-approver
+  namespace: {{ include "rhacs-operator.namespace" . }}
+  annotations:
+    {{- include "rhacs-operator.argocd-syncwave" . | nindent 4 }}
+rules:
+  - apiGroups: ["operators.coreos.com"]
+    resources: ["subscriptions"]
+    resourceNames: ["rhacs-operator"]
+    verbs: ["get"]
+  - apiGroups: ["operators.coreos.com"]
+    resources: ["installplans"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rhacs-installplan-approver
+  namespace: {{ include "rhacs-operator.namespace" . }}
+  annotations:
+    {{- include "rhacs-operator.argocd-syncwave" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: rhacs-installplan-approver
+    namespace: {{ include "rhacs-operator.namespace" . }}
+roleRef:
+  kind: Role
+  name: rhacs-installplan-approver
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

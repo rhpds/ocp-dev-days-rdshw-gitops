@@ -1,0 +1,59 @@
+{{- if eq .Values.subscription.installPlanApproval "Manual" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rhacs-installplan-approve
+  namespace: {{ include "rhacs-operator.namespace" . }}
+  annotations:
+    {{- include "rhacs-operator.argocd-syncwave" . | nindent 4 }}
+spec:
+  backoffLimit: 5
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: rhacs-installplan-approver
+      containers:
+        - name: patch
+          image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+          env:
+            - name: OPERATOR_NAMESPACE
+              value: {{ include "rhacs-operator.namespace" . | quote }}
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              echo "Waiting for the initial RHACS InstallPlan..."
+              while true; do
+                installed_csv=$(oc get subscription rhacs-operator -n "$OPERATOR_NAMESPACE" --ignore-not-found -o jsonpath='{.status.installedCSV}')
+                if [[ -n "$installed_csv" ]]; then
+                  echo "RHACS operator is already installed ($installed_csv); leaving upgrades for manual approval."
+                  exit 0
+                fi
+
+                install_plan=$(oc get subscription rhacs-operator -n "$OPERATOR_NAMESPACE" --ignore-not-found -o jsonpath='{.status.installPlanRef.name}')
+                if [[ -n "$install_plan" ]]; then
+                  approved=$(oc get installplan "$install_plan" -n "$OPERATOR_NAMESPACE" -o jsonpath='{.spec.approved}')
+                  if [[ "$approved" == "true" ]]; then
+                    echo "RHACS InstallPlan is already approved."
+                    exit 0
+                  fi
+                  oc patch installplan "$install_plan" -n "$OPERATOR_NAMESPACE" --type merge --patch '{"spec":{"approved":true}}'
+                  echo "Initial RHACS InstallPlan approved."
+                  exit 0
+                fi
+                sleep 15
+              done
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+{{- end }}

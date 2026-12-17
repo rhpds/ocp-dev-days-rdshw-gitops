@@ -4,10 +4,11 @@ namespace: rhacs-operator
 
 subscription:
   channel: rhacs-4.11
-  installPlanApproval: Automatic
+  installPlanApproval: Manual
   name: rhacs-operator
   source: redhat-operators
   sourceNamespace: openshift-marketplace
+  startingCSV: rhacs-operator.v4.11.8
 
 argocd:
   enabled: true
